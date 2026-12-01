@@ -1,52 +1,65 @@
 # Survive.io
 
-A fast-paced top-down survival roguelite .io game inspired by **Survivor.io**.
+A fast-paced top-down survival roguelite inspired by **Survivor.io**.
 
-Survive endless waves of monsters, collect XP, level up, and build powerful combinations of weapons and skills!
+Survive timed stages, collect XP, level up, unlock weapons, and **evolve** them into powerful forms!
 
-## Features (v0.1)
-- Top-down movement (WASD / Arrow keys)
-- Auto-attacking weapons
-- Enemy waves that scale over time
-- XP orbs + leveling system
-- Health system
-- Clean UI (HP, XP, timer, kills, level)
-- Smooth camera follow
+## Features (v0.2)
+
+- **Main Menu** + Stage Select
+- **7 Stages** (mix of 8-minute and 15-minute rounds)
+- **Pause Menu** (ESC)
+- Multiple weapons with levels + **Evolutions**
+- Auto-attacking combat
+- Enemy variety (normal, fast, tank, spitter)
+- XP orbs + leveling with choice upgrades
+- Weapon slots HUD
+- Victory / Game Over screens
+
+### Weapons
+| Weapon | Evolution |
+|--------|-----------|
+| Knife | Spirit Knives |
+| Pistol | Dual SMGs |
+| Boomerang | Magic Boomerang |
+| Lightning | Thunder Storm |
+| Guardian (Orbit) | Orbit Ring |
+| Fireball | Meteor |
 
 ## How to Play
 1. Open `index.html` in a modern browser
-2. Move with **WASD** or **Arrow Keys**
-3. Weapons fire automatically at the nearest enemies
-4. Collect green XP orbs to level up
-5. Survive as long as possible!
+2. Choose a stage (or just hit Play)
+3. Move with **WASD / Arrow Keys**
+4. Weapons auto-fire at nearest enemies
+5. Collect green XP orbs → Level up → Choose upgrades
+6. Reach level 5 on a weapon to unlock its **Evolution**
+7. Survive until the timer hits zero!
 
 ## Controls
 | Key | Action |
 |-----|--------|
-| W / ↑ | Move Up |
-| A / ← | Move Left |
-| S / ↓ | Move Down |
-| D / → | Move Right |
+| WASD / Arrows | Move |
+| ESC | Pause |
 
-## Tech Stack
-- Pure HTML5 + Canvas
-- Vanilla JavaScript
-- No external dependencies
+## Tech
+- Pure HTML5 Canvas + Vanilla JS
+- No dependencies
 
 ## Roadmap
-- [ ] Multiple weapon types & evolutions
-- [ ] Proper upgrade selection screen
-- [ ] More enemy types
+- [x] Multiple weapons + evolutions
+- [x] Stage system (8 / 15 min)
+- [x] Pause + Main Menu
 - [ ] Bosses
-- [ ] Sound effects & music
-- [ ] Mobile touch controls
-- [ ] Multiplayer (later)
+- [ ] Sound & music
+- [ ] Mobile joystick
+- [ ] More visual polish
+- [ ] Characters / skins
 
-## Local Development
-Just open `index.html` or use any local server:
+## Play Locally
 ```bash
 npx serve .
 ```
+Or just open `index.html`.
 
 ---
-Made with 🖤
+Inspired by Survivor.io • Made for fun
