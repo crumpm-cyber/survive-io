@@ -1,6 +1,6 @@
 // ======================
-// Survive.io v0.4
-// Real EVO behaviors from SurvivorIO Wiki
+// Survive.io v0.5
+// Better graphics + more weapons
 // ======================
 
 const canvas = document.getElementById('gameCanvas');
@@ -13,7 +13,6 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// Input
 const keys = {};
 window.addEventListener('keydown', e => {
   keys[e.code] = true;
@@ -21,7 +20,6 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys[e.code] = false);
 
-// Stages
 const STAGES = [
   { id: 1, name: 'City Outskirts', duration: 8 * 60, difficulty: 1.0, desc: 'Easy start' },
   { id: 2, name: 'Abandoned Streets', duration: 8 * 60, difficulty: 1.3, desc: 'More enemies' },
@@ -33,13 +31,11 @@ const STAGES = [
 ];
 let currentStage = STAGES[0];
 
-// Game State
 let gameState = 'menu';
 let lastTime = 0;
 let gameTime = 0;
 let kills = 0;
 
-// Player
 const player = {
   x: 0, y: 0, radius: 18, speed: 270,
   health: 100, maxHealth: 100,
@@ -47,7 +43,7 @@ const player = {
   angle: 0, invincible: 0, magnet: 140
 };
 
-// ACTIVE SKILLS
+// ACTIVE SKILLS (expanded)
 const ACTIVES = {
   knife: {
     name: 'Kunai', icon: '🔪', maxLevel: 5,
@@ -106,38 +102,55 @@ const ACTIVES = {
     evoName: 'Death Ray', evoIcon: '👽',
     evoRequires: 'energy_cube',
     base: { damage: 40, cooldown: 1.6, count: 1 }
+  },
+  // NEW
+  brick: {
+    name: 'Brick', icon: '🧱', maxLevel: 5,
+    evoName: '1-ton Iron', evoIcon: '🏋️',
+    evoRequires: 'fitness',
+    base: { damage: 28, cooldown: 1.1, count: 1, projectileSpeed: 420 }
+  },
+  drill: {
+    name: 'Drill Shot', icon: '🔧', maxLevel: 5,
+    evoName: 'Whistling Arrow', evoIcon: '🏹',
+    evoRequires: 'ammo',
+    base: { damage: 22, cooldown: 0.85, count: 1, pierce: 3, projectileSpeed: 650 }
+  },
+  durian: {
+    name: 'Durian', icon: '🍊', maxLevel: 5,
+    evoName: 'Caltrops', evoIcon: '🐛',
+    evoRequires: 'he_fuel',
+    base: { damage: 16, cooldown: 1.4, count: 1, projectileSpeed: 300 }
   }
 };
 
-// PASSIVES
 const PASSIVES = {
-  magnet:      { name: 'Hi-Power Magnet', icon: '🧲', desc: 'Stronger XP pull + enables Magnetic Rebounder' },
-  energy_cube: { name: 'Energy Cube', icon: '🔋', desc: 'Cooldown reduction + enables Supercell / Death Ray' },
-  exo_bracer:  { name: 'Exo-Bracer', icon: '🦴', desc: 'Enables Defender (permanent orbit)' },
-  energy_drink:{ name: 'Energy Drink', icon: '🧃', desc: 'Move speed + enables Force Barrier (slows enemies)' },
+  magnet:      { name: 'Hi-Power Magnet', icon: '🧲', desc: 'Stronger XP pull + Magnetic Rebounder' },
+  energy_cube: { name: 'Energy Cube', icon: '🔋', desc: 'Cooldown reduction + Supercell / Death Ray' },
+  exo_bracer:  { name: 'Exo-Bracer', icon: '🦴', desc: 'Enables Defender' },
+  energy_drink:{ name: 'Energy Drink', icon: '🧃', desc: 'Speed + Force Barrier' },
   oil_bond:    { name: 'Oil Bond', icon: '🛢️', desc: 'Enables Fuel Barrel' },
-  he_fuel:     { name: 'HE Fuel', icon: '⛽', desc: 'Bigger explosions + enables Sharkmaw' },
-  sports_shoes:{ name: 'Sports Shoes', icon: '👟', desc: 'Speed + enables Quantum Ball' },
-  ammo:        { name: 'Ammo Thruster', icon: '🔫', desc: 'Projectile speed & count' },
-  fitness:     { name: 'Fitness Guide', icon: '💪', desc: 'Max HP & damage' },
+  he_fuel:     { name: 'HE Fuel', icon: '⛽', desc: 'Bigger blasts + Sharkmaw / Caltrops' },
+  sports_shoes:{ name: 'Sports Shoes', icon: '👟', desc: 'Speed + Quantum Ball' },
+  ammo:        { name: 'Ammo Thruster', icon: '🔫', desc: 'Projectile speed + Whistling Arrow' },
+  fitness:     { name: 'Fitness Guide', icon: '💪', desc: 'Max HP + 1-ton Iron' },
   range:       { name: 'Range Booster', icon: '🎯', desc: 'Attack range increase' }
 };
 
 let ownedActives = {};
 let ownedPassives = {};
 
-// Entities
 let enemies = [];
 let projectiles = [];
 let xpOrbs = [];
 let particles = [];
 let orbiters = [];
 let zones = [];
-let magneticOrbiters = []; // special for Magnetic Rebounder
+let magneticOrbiters = [];
+let trails = []; // for better graphics
 
 const camera = { x: 0, y: 0 };
 
-// Utility
 function dist(a, b) {
   const dx = a.x - b.x, dy = a.y - b.y;
   return Math.sqrt(dx * dx + dy * dy);
@@ -149,28 +162,20 @@ function formatTime(s) {
   return `${m}:${sec}`;
 }
 
-// Weapon Stats
 function getActiveStats(id) {
   const def = ACTIVES[id];
   const w = ownedActives[id];
   if (!def || !w) return null;
-
   const s = { ...def.base };
   const lvl = w.level;
-
   s.damage *= 1 + (lvl - 1) * 0.26;
   s.cooldown *= Math.pow(0.89, lvl - 1);
   if (lvl >= 3) s.count = (s.count || 1) + 1;
   if (lvl >= 5) s.count = (s.count || 1) + 1;
-
-  if (ownedPassives.ammo) {
-    s.cooldown *= 0.9;
-    s.count = (s.count || 1) + 1;
-  }
+  if (ownedPassives.ammo) { s.cooldown *= 0.9; s.count = (s.count || 1) + 1; }
   if (ownedPassives.fitness) s.damage *= 1.15;
   if (ownedPassives.range && s.projectileSpeed) s.projectileSpeed *= 1.2;
-  if (ownedPassives.energy_cube) s.cooldown *= 0.85; // real Energy Cube effect
-
+  if (ownedPassives.energy_cube) s.cooldown *= 0.85;
   if (w.evolved) {
     s.damage *= 1.5;
     s.cooldown *= 0.75;
@@ -206,16 +211,8 @@ function tryEvolve(id) {
   if (!w || w.level < 5 || w.evolved) return false;
   if (def.evoRequires && !ownedPassives[def.evoRequires]) return false;
   w.evolved = true;
-
-  // Special setup on evolve
-  if (id === 'guardian') {
-    // Rebuild as permanent
-    rebuildOrbiters(true);
-  }
-  if (id === 'boomerang') {
-    magneticOrbiters = [];
-  }
-
+  if (id === 'guardian') rebuildOrbiters(true);
+  if (id === 'boomerang') magneticOrbiters = [];
   updateWeaponSlots();
   return true;
 }
@@ -237,66 +234,40 @@ function rebuildOrbiters(permanent = false) {
   }
 }
 
-// Upgrades
 function getAvailableUpgrades() {
   const list = [];
-
   for (const id of Object.keys(ACTIVES)) {
     if (!ownedActives[id]) {
-      list.push({
-        id: 'new_' + id, title: ACTIVES[id].name, desc: 'New Active Skill',
-        icon: ACTIVES[id].icon, type: 'active',
-        apply: () => addActive(id)
-      });
+      list.push({ id: 'new_' + id, title: ACTIVES[id].name, desc: 'New Active Skill', icon: ACTIVES[id].icon, type: 'active', apply: () => addActive(id) });
     }
   }
-
   for (const id of Object.keys(ownedActives)) {
     const w = ownedActives[id];
     const def = ACTIVES[id];
     if (w.level < def.maxLevel) {
-      list.push({
-        id: 'lvl_' + id, title: `${def.name} Lv.${w.level + 1}`,
-        desc: 'Power up Active Skill', icon: def.icon, type: 'level',
-        apply: () => addActive(id)
-      });
+      list.push({ id: 'lvl_' + id, title: `${def.name} Lv.${w.level + 1}`, desc: 'Power up Active', icon: def.icon, type: 'level', apply: () => addActive(id) });
     }
   }
-
   for (const id of Object.keys(ownedActives)) {
     const w = ownedActives[id];
     const def = ACTIVES[id];
     if (w.level >= 5 && !w.evolved) {
       const hasReq = !def.evoRequires || ownedPassives[def.evoRequires];
       if (hasReq) {
-        list.push({
-          id: 'evo_' + id, title: def.evoName,
-          desc: `EVOLVE ${def.name}!`, icon: def.evoIcon, type: 'evo',
-          apply: () => tryEvolve(id)
-        });
+        list.push({ id: 'evo_' + id, title: def.evoName, desc: `EVOLVE ${def.name}!`, icon: def.evoIcon, type: 'evo', apply: () => tryEvolve(id) });
       }
     }
   }
-
   for (const id of Object.keys(PASSIVES)) {
     if (!ownedPassives[id]) {
-      list.push({
-        id: 'pas_' + id, title: PASSIVES[id].name,
-        desc: PASSIVES[id].desc, icon: PASSIVES[id].icon, type: 'passive',
-        apply: () => addPassive(id)
-      });
+      list.push({ id: 'pas_' + id, title: PASSIVES[id].name, desc: PASSIVES[id].desc, icon: PASSIVES[id].icon, type: 'passive', apply: () => addPassive(id) });
     }
   }
-
   list.push(
-    { id: 'maxhp', title: 'Max HP +25', desc: 'Increase max health & heal', icon: '❤️', type: 'stat',
-      apply: () => { player.maxHealth += 25; player.health = Math.min(player.health + 25, player.maxHealth); } },
-    { id: 'heal', title: 'Heal 45%', desc: 'Big heal', icon: '🇨', type: 'stat',
-      apply: () => { player.health = Math.min(player.health + player.maxHealth * 0.45, player.maxHealth); } },
-    { id: 'speed', title: 'Move Speed +10%', desc: 'Run faster', icon: '💨', type: 'stat',
-      apply: () => { player.speed *= 1.1; } }
+    { id: 'maxhp', title: 'Max HP +25', desc: 'Increase max health & heal', icon: '❤️', type: 'stat', apply: () => { player.maxHealth += 25; player.health = Math.min(player.health + 25, player.maxHealth); } },
+    { id: 'heal', title: 'Heal 45%', desc: 'Big heal', icon: '🇨', type: 'stat', apply: () => { player.health = Math.min(player.health + player.maxHealth * 0.45, player.maxHealth); } },
+    { id: 'speed', title: 'Move Speed +10%', desc: 'Run faster', icon: '💨', type: 'stat', apply: () => { player.speed *= 1.1; } }
   );
-
   return list;
 }
 
@@ -304,22 +275,16 @@ function showLevelUp() {
   gameState = 'levelup';
   const container = document.getElementById('upgrade-options');
   container.innerHTML = '';
-
   let available = getAvailableUpgrades();
   available.sort((a, b) => {
     const order = { evo: 0, active: 1, passive: 2, level: 3, stat: 4 };
     return (order[a.type] ?? 5) - (order[b.type] ?? 5) || (Math.random() - 0.5);
   });
-
   const choices = available.slice(0, 6).sort(() => Math.random() - 0.5).slice(0, 3);
-
   choices.forEach(upg => {
     const btn = document.createElement('button');
     btn.className = 'upgrade-btn' + (upg.type === 'evo' ? ' evo' : '');
-    btn.innerHTML = `
-      <div class="title">${upg.icon} ${upg.title}${upg.type === 'evo' ? '<span class="tag">EVO</span>' : ''}</div>
-      <div class="desc">${upg.desc}</div>
-    `;
+    btn.innerHTML = `<div class="title">${upg.icon} ${upg.title}${upg.type === 'evo' ? '<span class="tag">EVO</span>' : ''}</div><div class="desc">${upg.desc}</div>`;
     btn.onclick = () => {
       upg.apply();
       document.getElementById('levelup-screen').classList.add('hidden');
@@ -327,11 +292,9 @@ function showLevelUp() {
     };
     container.appendChild(btn);
   });
-
   document.getElementById('levelup-screen').classList.remove('hidden');
 }
 
-// Combat
 function findNearestEnemy(x, y, maxRange = 9999) {
   let nearest = null, minD = maxRange;
   for (const e of enemies) {
@@ -347,7 +310,6 @@ function fireActive(id) {
   const w = ownedActives[id];
   const evolved = w.evolved;
 
-  // === KUNAI / SPIRIT SHURIKEN ===
   if (id === 'knife') {
     const nearest = findNearestEnemy(player.x, player.y, 140);
     if (!nearest) return;
@@ -359,13 +321,11 @@ function fireActive(id) {
         vx: Math.cos(base + spread) * stats.projectileSpeed,
         vy: Math.sin(base + spread) * stats.projectileSpeed,
         radius: 8, damage: stats.damage, life: 0.25, maxLife: 0.25,
-        type: 'knife', pierce: stats.pierce || 2,
-        color: evolved ? '#f1c40f' : '#f39c12'
+        type: 'knife', pierce: stats.pierce || 2, color: evolved ? '#f1c40f' : '#f39c12'
       });
     }
   }
 
-  // === PISTOL ===
   if (id === 'pistol') {
     const nearest = findNearestEnemy(player.x, player.y, 1000);
     if (!nearest) return;
@@ -377,30 +337,20 @@ function fireActive(id) {
         vx: Math.cos(base + spread) * stats.projectileSpeed,
         vy: Math.sin(base + spread) * stats.projectileSpeed,
         radius: 5, damage: stats.damage, life: 1.2, maxLife: 1.2,
-        type: 'bullet', pierce: stats.pierce || 1,
-        color: evolved ? '#9b59b6' : '#3498db'
+        type: 'bullet', pierce: stats.pierce || 1, color: evolved ? '#9b59b6' : '#3498db'
       });
     }
   }
 
-  // === BOOMERANG → MAGNETIC REBOUNDER (circular) ===
   if (id === 'boomerang') {
     if (evolved) {
-      // Magnetic Rebounder: create orbiting rebounders
       if (magneticOrbiters.length === 0) {
         const count = 2 + Math.floor(stats.count / 2);
         for (let i = 0; i < count; i++) {
-          magneticOrbiters.push({
-            angle: (Math.PI * 2 / count) * i,
-            radius: 110,
-            damage: stats.damage * 0.9,
-            size: 14,
-            speed: 2.8
-          });
+          magneticOrbiters.push({ angle: (Math.PI * 2 / count) * i, radius: 110, damage: stats.damage * 0.9, size: 14, speed: 2.8 });
         }
       }
     } else {
-      // Normal boomerang
       const nearest = findNearestEnemy(player.x, player.y, 750);
       if (!nearest) return;
       const angle = angleTo(player, nearest);
@@ -410,14 +360,12 @@ function fireActive(id) {
           vx: Math.cos(angle + i * 0.35) * stats.projectileSpeed,
           vy: Math.sin(angle + i * 0.35) * stats.projectileSpeed,
           radius: 12, damage: stats.damage, life: 2.3, maxLife: 2.3,
-          type: 'boomerang', pierce: stats.pierce || 5,
-          color: '#e67e22', returned: false
+          type: 'boomerang', pierce: stats.pierce || 5, color: '#e67e22', returned: false
         });
       }
     }
   }
 
-  // === LIGHTNING → SUPERCELL (extra shockwaves) ===
   if (id === 'lightning') {
     const sorted = [...enemies].sort((a, b) => dist(a, player) - dist(b, player));
     const count = stats.count + (evolved ? 4 : 0);
@@ -431,86 +379,51 @@ function fireActive(id) {
         if (t.health <= 0) killEnemy(t);
       }
     }
-    // Supercell shockwaves
     if (evolved) {
       for (let i = 0; i < 6; i++) {
         const a = (Math.PI * 2 / 6) * i + gameTime;
-        zones.push({
-          x: player.x + Math.cos(a) * 60,
-          y: player.y + Math.sin(a) * 60,
-          radius: 55,
-          damage: stats.damage * 0.55,
-          life: 0.35,
-          maxLife: 0.35,
-          color: '#f1c40f',
-          follow: false,
-          isShockwave: true
-        });
+        zones.push({ x: player.x + Math.cos(a) * 60, y: player.y + Math.sin(a) * 60, radius: 55, damage: stats.damage * 0.55, life: 0.35, maxLife: 0.35, color: '#f1c40f', follow: false, isShockwave: true });
       }
     }
   }
 
-  // === GUARDIAN → DEFENDER (permanent) ===
-  if (id === 'guardian') {
-    rebuildOrbiters(evolved);
-  }
+  if (id === 'guardian') rebuildOrbiters(evolved);
 
-  // === FORCEFIELD → FORCE BARRIER (slows enemies) ===
   if (id === 'forcefield') {
     zones.push({
       x: player.x, y: player.y,
       radius: (stats.radius || 85) + (evolved ? 50 : 0),
-      damage: stats.damage,
-      life: 0.5,
-      maxLife: 0.5,
-      color: evolved ? '#9b59b6' : '#3498db',
-      follow: true,
-      slows: evolved // key difference
+      damage: stats.damage, life: 0.5, maxLife: 0.5,
+      color: evolved ? '#9b59b6' : '#3498db', follow: true, slows: evolved
     });
   }
 
-  // === MOLOTOV → FUEL BARREL ===
   if (id === 'molotov') {
     const nearest = findNearestEnemy(player.x, player.y, 600);
     if (!nearest) return;
     const angle = angleTo(player, nearest);
     projectiles.push({
       x: player.x, y: player.y,
-      vx: Math.cos(angle) * stats.projectileSpeed,
-      vy: Math.sin(angle) * stats.projectileSpeed,
-      radius: 10, damage: stats.damage, life: 1.1, maxLife: 1.1,
-      type: 'molotov', pierce: 1, color: '#e67e22',
+      vx: Math.cos(angle) * stats.projectileSpeed, vy: Math.sin(angle) * stats.projectileSpeed,
+      radius: 10, damage: stats.damage, life: 1.1, maxLife: 1.1, type: 'molotov', pierce: 1, color: '#e67e22',
       onDeath: (px, py) => {
-        zones.push({
-          x: px, y: py,
-          radius: evolved ? 130 : 75,
-          damage: stats.damage * 0.65,
-          life: evolved ? 5.5 : 2.4,
-          maxLife: evolved ? 5.5 : 2.4,
-          color: '#e74c3c',
-          follow: false
-        });
+        zones.push({ x: px, y: py, radius: evolved ? 130 : 75, damage: stats.damage * 0.65, life: evolved ? 5.5 : 2.4, maxLife: evolved ? 5.5 : 2.4, color: '#e74c3c', follow: false });
       }
     });
   }
 
-  // === RPG → SHARKMAW GUN ===
   if (id === 'rpg') {
     const nearest = findNearestEnemy(player.x, player.y, 900);
     if (!nearest) return;
     const angle = angleTo(player, nearest);
     projectiles.push({
       x: player.x, y: player.y,
-      vx: Math.cos(angle) * stats.projectileSpeed,
-      vy: Math.sin(angle) * stats.projectileSpeed,
-      radius: 9, damage: stats.damage, life: 1.8, maxLife: 1.8,
-      type: 'rpg', pierce: 1,
-      color: evolved ? '#e74c3c' : '#c0392b',
-      blast: stats.blast + (evolved ? 55 : 0)
+      vx: Math.cos(angle) * stats.projectileSpeed, vy: Math.sin(angle) * stats.projectileSpeed,
+      radius: 9, damage: stats.damage, life: 1.8, maxLife: 1.8, type: 'rpg', pierce: 1,
+      color: evolved ? '#e74c3c' : '#c0392b', blast: stats.blast + (evolved ? 55 : 0)
     });
   }
 
-  // === SOCCER → QUANTUM BALL ===
   if (id === 'soccer') {
     const nearest = findNearestEnemy(player.x, player.y, 700);
     if (!nearest) return;
@@ -518,17 +431,13 @@ function fireActive(id) {
     for (let i = 0; i < stats.count; i++) {
       projectiles.push({
         x: player.x, y: player.y,
-        vx: Math.cos(angle + i * 0.5) * stats.projectileSpeed,
-        vy: Math.sin(angle + i * 0.5) * stats.projectileSpeed,
-        radius: 14, damage: stats.damage,
-        life: evolved ? 5 : 2.6, maxLife: evolved ? 5 : 2.6,
-        type: 'soccer', pierce: stats.pierce || 8,
-        color: evolved ? '#9b59b6' : '#2ecc71'
+        vx: Math.cos(angle + i * 0.5) * stats.projectileSpeed, vy: Math.sin(angle + i * 0.5) * stats.projectileSpeed,
+        radius: 14, damage: stats.damage, life: evolved ? 5 : 2.6, maxLife: evolved ? 5 : 2.6,
+        type: 'soccer', pierce: stats.pierce || 8, color: evolved ? '#9b59b6' : '#2ecc71'
       });
     }
   }
 
-  // === LASER → DEATH RAY ===
   if (id === 'laser') {
     const nearest = findNearestEnemy(player.x, player.y, 850);
     if (!nearest) return;
@@ -536,13 +445,7 @@ function fireActive(id) {
     const beamLen = evolved ? 18 : 12;
     for (let i = 0; i < beamLen; i++) {
       const d = 30 + i * 32;
-      particles.push({
-        x: player.x + Math.cos(angle) * d,
-        y: player.y + Math.sin(angle) * d,
-        vx: 0, vy: 0, life: 0.14, maxLife: 0.14,
-        color: evolved ? '#e74c3c' : '#3498db',
-        size: 9 - i * 0.25, isBolt: true
-      });
+      particles.push({ x: player.x + Math.cos(angle) * d, y: player.y + Math.sin(angle) * d, vx: 0, vy: 0, life: 0.14, maxLife: 0.14, color: evolved ? '#e74c3c' : '#3498db', size: 9 - i * 0.25, isBolt: true });
     }
     for (const e of enemies) {
       const toE = angleTo(player, e);
@@ -553,6 +456,69 @@ function fireActive(id) {
         e.hitFlash = 0.12;
         if (e.health <= 0) killEnemy(e);
       }
+    }
+  }
+
+  // NEW: BRICK → 1-ton Iron
+  if (id === 'brick') {
+    const nearest = findNearestEnemy(player.x, player.y, 650);
+    if (!nearest) return;
+    const angle = angleTo(player, nearest);
+    const count = evolved ? stats.count + 3 : stats.count;
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * (evolved ? 0.25 : 0.15);
+      projectiles.push({
+        x: player.x, y: player.y,
+        vx: Math.cos(angle + spread) * stats.projectileSpeed,
+        vy: Math.sin(angle + spread) * stats.projectileSpeed,
+        radius: evolved ? 16 : 12, damage: stats.damage * (evolved ? 1.4 : 1),
+        life: 1.4, maxLife: 1.4, type: 'brick', pierce: evolved ? 6 : 2,
+        color: evolved ? '#7f8c8d' : '#95a5a6'
+      });
+    }
+  }
+
+  // NEW: DRILL SHOT → Whistling Arrow
+  if (id === 'drill') {
+    const nearest = findNearestEnemy(player.x, player.y, 900);
+    if (!nearest) return;
+    const angle = angleTo(player, nearest);
+    for (let i = 0; i < stats.count; i++) {
+      projectiles.push({
+        x: player.x, y: player.y,
+        vx: Math.cos(angle + i * 0.08) * stats.projectileSpeed,
+        vy: Math.sin(angle + i * 0.08) * stats.projectileSpeed,
+        radius: 7, damage: stats.damage, life: 1.6, maxLife: 1.6,
+        type: 'drill', pierce: evolved ? 12 : (stats.pierce || 3),
+        color: evolved ? '#f39c12' : '#e67e22'
+      });
+    }
+  }
+
+  // NEW: DURIAN → Caltrops
+  if (id === 'durian') {
+    if (evolved) {
+      // Caltrops: drop multiple spiked hazards
+      for (let i = 0; i < 5 + stats.count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = 40 + Math.random() * 120;
+        zones.push({
+          x: player.x + Math.cos(a) * d,
+          y: player.y + Math.sin(a) * d,
+          radius: 28, damage: stats.damage * 0.7,
+          life: 6, maxLife: 6, color: '#27ae60', follow: false, isCaltrop: true
+        });
+      }
+    } else {
+      const nearest = findNearestEnemy(player.x, player.y, 550);
+      if (!nearest) return;
+      const angle = angleTo(player, nearest);
+      projectiles.push({
+        x: player.x, y: player.y,
+        vx: Math.cos(angle) * stats.projectileSpeed, vy: Math.sin(angle) * stats.projectileSpeed,
+        radius: 14, damage: stats.damage, life: 2.8, maxLife: 2.8,
+        type: 'durian', pierce: 4, color: '#f1c40f'
+      });
     }
   }
 }
@@ -567,25 +533,19 @@ function killEnemy(e) {
 }
 
 function spawnHitParticles(x, y, color) {
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     const a = Math.random() * Math.PI * 2;
-    const s = 40 + Math.random() * 90;
-    particles.push({
-      x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-      life: 0.25 + Math.random() * 0.25, maxLife: 0.5,
-      color, size: 2 + Math.random() * 3
-    });
+    const s = 50 + Math.random() * 100;
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.3 + Math.random() * 0.3, maxLife: 0.6, color, size: 2 + Math.random() * 4 });
   }
 }
 
-// Spawning
 let spawnTimer = 0;
 function spawnEnemy() {
   const angle = Math.random() * Math.PI * 2;
   const d = 720 + Math.random() * 380;
   const x = player.x + Math.cos(angle) * d;
   const y = player.y + Math.sin(angle) * d;
-
   const t = gameTime;
   const diff = currentStage.difficulty;
 
@@ -595,25 +555,18 @@ function spawnEnemy() {
   let radius = 14, color = '#2ecc71', xp = 2;
 
   const r = Math.random();
-  if (t > 22 && r < 0.22) {
-    type = 'fast'; hp *= 0.5; speed *= 1.8; radius = 11; color = '#e67e22'; xp = 3;
-  } else if (t > 48 && r < 0.35) {
-    type = 'tank'; hp *= 3.4; speed *= 0.48; damage *= 1.45; radius = 24; color = '#8e44ad'; xp = 9;
-  } else if (t > 85 && r < 0.42) {
-    type = 'spitter'; hp *= 1.25; speed *= 0.7; radius = 16; color = '#1abc9c'; xp = 5;
-  }
+  if (t > 22 && r < 0.22) { type = 'fast'; hp *= 0.5; speed *= 1.8; radius = 11; color = '#e67e22'; xp = 3; }
+  else if (t > 48 && r < 0.35) { type = 'tank'; hp *= 3.4; speed *= 0.48; damage *= 1.45; radius = 24; color = '#8e44ad'; xp = 9; }
+  else if (t > 85 && r < 0.42) { type = 'spitter'; hp *= 1.25; speed *= 0.7; radius = 16; color = '#1abc9c'; xp = 5; }
 
   enemies.push({ x, y, radius, health: hp, maxHealth: hp, speed, damage, type, color, xp, hitFlash: 0, slowTimer: 0 });
 }
 
-// Update
 function update(dt) {
   if (gameState !== 'playing') return;
-
   gameTime += dt;
   if (gameTime >= currentStage.duration) { victory(); return; }
 
-  // Movement
   let mx = 0, my = 0;
   if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
   if (keys['KeyS'] || keys['ArrowDown']) my += 1;
@@ -627,7 +580,6 @@ function update(dt) {
   }
   if (player.invincible > 0) player.invincible -= dt;
 
-  // Fire actives
   for (const id of Object.keys(ownedActives)) {
     const w = ownedActives[id];
     w.timer -= dt;
@@ -638,7 +590,6 @@ function update(dt) {
     }
   }
 
-  // Normal Orbiters (Guardian / Defender)
   for (const o of orbiters) {
     o.angle += dt * (o.permanent ? 3.8 : 3.2);
     o.x = player.x + Math.cos(o.angle) * o.radius;
@@ -653,7 +604,6 @@ function update(dt) {
     }
   }
 
-  // Magnetic Rebounder orbiters
   for (const o of magneticOrbiters) {
     o.angle += dt * o.speed;
     o.x = player.x + Math.cos(o.angle) * o.radius;
@@ -668,30 +618,22 @@ function update(dt) {
     }
   }
 
-  // Zones (Forcefield / Force Barrier / fire / shockwaves)
   for (let i = zones.length - 1; i >= 0; i--) {
     const z = zones[i];
     if (z.follow) { z.x = player.x; z.y = player.y; }
     z.life -= dt;
-
     for (let j = enemies.length - 1; j >= 0; j--) {
       const e = enemies[j];
       if (dist(z, e) < z.radius + e.radius) {
         e.health -= z.damage * dt * 6;
         e.hitFlash = 0.06;
-
-        // Force Barrier slow
-        if (z.slows) {
-          e.slowTimer = 0.4;
-        }
-
+        if (z.slows) e.slowTimer = 0.4;
         if (e.health <= 0) killEnemy(e);
       }
     }
     if (z.life <= 0) zones.splice(i, 1);
   }
 
-  // Spawn
   spawnTimer -= dt;
   const rate = Math.max(0.2, 1.1 - gameTime * 0.0065) / currentStage.difficulty;
   if (spawnTimer <= 0) {
@@ -702,20 +644,14 @@ function update(dt) {
     spawnTimer = rate;
   }
 
-  // Enemies
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
     let spd = e.speed;
-    if (e.slowTimer > 0) {
-      e.slowTimer -= dt;
-      spd *= 0.45; // Force Barrier slow
-    }
-
+    if (e.slowTimer > 0) { e.slowTimer -= dt; spd *= 0.45; }
     const a = angleTo(e, player);
     e.x += Math.cos(a) * spd * dt;
     e.y += Math.sin(a) * spd * dt;
     if (e.hitFlash > 0) e.hitFlash -= dt;
-
     if (dist(e, player) < e.radius + player.radius && player.invincible <= 0) {
       player.health -= e.damage;
       player.invincible = 0.55;
@@ -724,12 +660,16 @@ function update(dt) {
     }
   }
 
-  // Projectiles
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.life -= dt;
+
+    // trail for better graphics
+    if (Math.random() < 0.4) {
+      trails.push({ x: p.x, y: p.y, life: 0.2, maxLife: 0.2, color: p.color, size: p.radius * 0.6 });
+    }
 
     if (p.type === 'boomerang' && p.life < p.maxLife * 0.4 && !p.returned) {
       p.returned = true;
@@ -782,7 +722,11 @@ function update(dt) {
     }
   }
 
-  // XP
+  for (let i = trails.length - 1; i >= 0; i--) {
+    trails[i].life -= dt;
+    if (trails[i].life <= 0) trails.splice(i, 1);
+  }
+
   for (let i = xpOrbs.length - 1; i >= 0; i--) {
     const orb = xpOrbs[i];
     orb.life -= dt;
@@ -807,7 +751,6 @@ function update(dt) {
     if (orb.life <= 0) xpOrbs.splice(i, 1);
   }
 
-  // Particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.x += p.vx * dt; p.y += p.vy * dt;
@@ -816,10 +759,8 @@ function update(dt) {
     if (p.life <= 0) particles.splice(i, 1);
   }
 
-  // Camera
   camera.x += (player.x - camera.x - canvas.width / 2) * 7 * dt;
   camera.y += (player.y - camera.y - canvas.height / 2) * 7 * dt;
-
   updateHUD();
 }
 
@@ -829,7 +770,6 @@ function updateHUD() {
   document.getElementById('stage-name').textContent = currentStage.name;
   document.getElementById('level').textContent = `Lv. ${player.level}`;
   document.getElementById('kills').textContent = kills;
-
   document.getElementById('hp-bar').style.width = Math.max(0, player.health / player.maxHealth) * 100 + '%';
   document.getElementById('hp-text').textContent = `${Math.ceil(player.health)}/${player.maxHealth}`;
   document.getElementById('xp-bar').style.width = Math.min(100, (player.xp / player.xpToNext) * 100) + '%';
@@ -858,19 +798,23 @@ function updateWeaponSlots() {
   }
 }
 
-// Render
+// ========== IMPROVED RENDER ========== 
 function render() {
-  ctx.fillStyle = '#12121f';
+  // Background gradient
+  const grd = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 0, canvas.width/2, canvas.height/2, Math.max(canvas.width, canvas.height));
+  grd.addColorStop(0, '#1a1a2e');
+  grd.addColorStop(1, '#0f0f1a');
+  ctx.fillStyle = grd;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.save();
   ctx.translate(-camera.x, -camera.y);
 
-  // Grid
-  const gs = 80;
+  // Better grid
+  const gs = 90;
   const sx = Math.floor(camera.x / gs) * gs;
   const sy = Math.floor(camera.y / gs) * gs;
-  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
   ctx.lineWidth = 1;
   for (let x = sx; x < camera.x + canvas.width + gs; x += gs) {
     ctx.beginPath(); ctx.moveTo(x, camera.y); ctx.lineTo(x, camera.y + canvas.height); ctx.stroke();
@@ -879,57 +823,130 @@ function render() {
     ctx.beginPath(); ctx.moveTo(camera.x, y); ctx.lineTo(camera.x + canvas.width, y); ctx.stroke();
   }
 
-  // Zones
+  // Zones with glow
   for (const z of zones) {
     ctx.beginPath();
     ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
-    ctx.fillStyle = z.color + (z.isShockwave ? '44' : '33');
+    ctx.fillStyle = z.color + (z.isShockwave || z.isCaltrop ? '33' : '28');
     ctx.fill();
-    ctx.strokeStyle = z.color + '88';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = z.color + 'aa';
+    ctx.lineWidth = 2.5;
     ctx.stroke();
+    if (z.isCaltrop) {
+      // spikes
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 / 6) * i;
+        ctx.beginPath();
+        ctx.moveTo(z.x + Math.cos(a) * z.radius * 0.6, z.y + Math.sin(a) * z.radius * 0.6);
+        ctx.lineTo(z.x + Math.cos(a) * z.radius * 1.15, z.y + Math.sin(a) * z.radius * 1.15);
+        ctx.strokeStyle = '#2ecc71';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
   }
 
-  // XP
+  // Trails
+  for (const t of trails) {
+    ctx.globalAlpha = t.life / t.maxLife * 0.6;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.size, 0, Math.PI * 2);
+    ctx.fillStyle = t.color;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // XP orbs with stronger glow
   for (const orb of xpOrbs) {
     ctx.beginPath();
     ctx.arc(orb.x, orb.y, orb.radius, 0, Math.PI * 2);
     ctx.fillStyle = '#2ecc71';
-    ctx.shadowColor = '#2ecc71'; ctx.shadowBlur = 10;
-    ctx.fill(); ctx.shadowBlur = 0;
+    ctx.shadowColor = '#2ecc71';
+    ctx.shadowBlur = 14;
+    ctx.fill();
+    ctx.shadowBlur = 0;
   }
 
-  // Enemies
+  // Enemies - more distinct shapes
   for (const e of enemies) {
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
-    ctx.fillStyle = e.hitFlash > 0 ? '#fff' : e.color;
-    ctx.fill();
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    if (e.type === 'tank') {
+      // square-ish tank
+      ctx.fillStyle = e.hitFlash > 0 ? '#fff' : e.color;
+      ctx.fillRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
+    } else if (e.type === 'fast') {
+      // diamond
+      ctx.fillStyle = e.hitFlash > 0 ? '#fff' : e.color;
+      ctx.beginPath();
+      ctx.moveTo(0, -e.radius);
+      ctx.lineTo(e.radius, 0);
+      ctx.lineTo(0, e.radius);
+      ctx.lineTo(-e.radius, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // normal circle with eyes
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+      ctx.fillStyle = e.hitFlash > 0 ? '#fff' : e.color;
+      ctx.fill();
+      // simple face
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.arc(-4, -3, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4, -3, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
     if (e.maxHealth > 55) {
-      const bw = e.radius * 2;
+      const bw = e.radius * 2.2;
       ctx.fillStyle = '#222';
-      ctx.fillRect(e.x - bw/2, e.y - e.radius - 10, bw, 4);
+      ctx.fillRect(e.x - bw/2, e.y - e.radius - 12, bw, 5);
       ctx.fillStyle = '#e74c3c';
-      ctx.fillRect(e.x - bw/2, e.y - e.radius - 10, bw * (e.health / e.maxHealth), 4);
+      ctx.fillRect(e.x - bw/2, e.y - e.radius - 12, bw * (e.health / e.maxHealth), 5);
     }
   }
 
-  // Projectiles
+  // Projectiles with better shapes
   for (const p of projectiles) {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-    ctx.fillStyle = p.color || '#fff';
-    ctx.fill();
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.type === 'brick') {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.radius, -p.radius, p.radius * 2, p.radius * 2);
+    } else if (p.type === 'drill') {
+      ctx.rotate(Math.atan2(p.vy, p.vx));
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.moveTo(p.radius * 1.4, 0);
+      ctx.lineTo(-p.radius, -p.radius * 0.7);
+      ctx.lineTo(-p.radius, p.radius * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.fillStyle = p.color || '#fff';
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
   }
 
-  // Orbiters (Defender)
+  // Orbiters
   for (const o of orbiters) {
     ctx.beginPath();
     ctx.arc(o.x, o.y, o.size, 0, Math.PI * 2);
     ctx.fillStyle = o.permanent ? '#e74c3c' : '#9b59b6';
     ctx.shadowColor = o.permanent ? '#e74c3c' : '#9b59b6';
-    ctx.shadowBlur = 10;
-    ctx.fill(); ctx.shadowBlur = 0;
+    ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.shadowBlur = 0;
   }
 
   // Magnetic Rebounders
@@ -938,8 +955,9 @@ function render() {
     ctx.arc(o.x, o.y, o.size, 0, Math.PI * 2);
     ctx.fillStyle = '#e74c3c';
     ctx.shadowColor = '#e74c3c';
-    ctx.shadowBlur = 12;
-    ctx.fill(); ctx.shadowBlur = 0;
+    ctx.shadowBlur = 14;
+    ctx.fill();
+    ctx.shadowBlur = 0;
   }
 
   // Particles
@@ -952,18 +970,28 @@ function render() {
   }
   ctx.globalAlpha = 1;
 
-  // Player
+  // Player - nicer look
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
+  // body
   ctx.beginPath();
   ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
-  ctx.fillStyle = player.invincible > 0 ? 'rgba(255,255,255,0.7)' : '#3498db';
+  ctx.fillStyle = player.invincible > 0 ? 'rgba(255,255,255,0.75)' : '#3498db';
+  ctx.shadowColor = '#3498db';
+  ctx.shadowBlur = 10;
   ctx.fill();
+  ctx.shadowBlur = 0;
+  // visor / direction
+  ctx.fillStyle = '#1a5276';
+  ctx.beginPath();
+  ctx.ellipse(4, 0, 8, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // arrow
   ctx.beginPath();
   ctx.moveTo(player.radius - 2, 0);
-  ctx.lineTo(player.radius + 10, -6);
-  ctx.lineTo(player.radius + 10, 6);
+  ctx.lineTo(player.radius + 11, -7);
+  ctx.lineTo(player.radius + 11, 7);
   ctx.closePath();
   ctx.fillStyle = '#2980b9';
   ctx.fill();
@@ -972,25 +1000,19 @@ function render() {
   ctx.restore();
 }
 
-// Game Flow
+// Game Flow (same as before)
 function startStage(stage) {
   currentStage = stage;
   player.x = 0; player.y = 0;
   player.health = 100; player.maxHealth = 100;
   player.level = 1; player.xp = 0; player.xpToNext = 18;
   player.speed = 270; player.invincible = 0; player.magnet = 140;
-
   ownedActives = { knife: { level: 1, evolved: false, timer: 0 } };
   ownedPassives = {};
-  orbiters = [];
-  magneticOrbiters = [];
-  zones = [];
+  orbiters = []; magneticOrbiters = []; zones = []; trails = [];
   enemies = []; projectiles = []; xpOrbs = []; particles = [];
   kills = 0; gameTime = 0; spawnTimer = 1.1;
-
-  camera.x = -canvas.width / 2;
-  camera.y = -canvas.height / 2;
-
+  camera.x = -canvas.width / 2; camera.y = -canvas.height / 2;
   hideAllMenus();
   document.getElementById('hud').classList.remove('hidden');
   updateWeaponSlots();
@@ -1044,14 +1066,12 @@ function buildStageList() {
     const card = document.createElement('div');
     card.className = 'stage-card';
     const mins = Math.floor(stage.duration / 60);
-    card.innerHTML = `<div class="name">${stage.id}. ${stage.name}</div>
-      <div class="info"><span class="time">${mins} min</span> • ${stage.desc}</div>`;
+    card.innerHTML = `<div class="name">${stage.id}. ${stage.name}</div><div class="info"><span class="time">${mins} min</span> • ${stage.desc}</div>`;
     card.onclick = () => startStage(stage);
     list.appendChild(card);
   });
 }
 
-// Buttons
 document.getElementById('btn-play').onclick = () => startStage(STAGES[0]);
 document.getElementById('btn-stages').onclick = () => { hideAllMenus(); buildStageList(); document.getElementById('stage-select').classList.remove('hidden'); };
 document.getElementById('btn-how').onclick = () => { hideAllMenus(); document.getElementById('how-to-play').classList.remove('hidden'); };
@@ -1069,7 +1089,6 @@ document.getElementById('btn-next').onclick = () => {
   else showMainMenu();
 };
 
-// Loop
 function loop(ts) {
   const dt = Math.min((ts - lastTime) / 1000, 0.05);
   lastTime = ts;
