@@ -1,6 +1,6 @@
 // ======================
-// Survive.io v0.5
-// Better graphics + more weapons
+// Survive.io v0.6
+// Real Chapters 1-15 + Drones
 // ======================
 
 const canvas = document.getElementById('gameCanvas');
@@ -20,14 +20,24 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys[e.code] = false);
 
+// Real Survivor.io Chapters 1-15
+// Square maps = 8 min, Open/Vertical = 15 min
 const STAGES = [
-  { id: 1, name: 'City Outskirts', duration: 8 * 60, difficulty: 1.0, desc: 'Easy start' },
-  { id: 2, name: 'Abandoned Streets', duration: 8 * 60, difficulty: 1.3, desc: 'More enemies' },
-  { id: 3, name: 'Zombie District', duration: 15 * 60, difficulty: 1.6, desc: 'Longer fight' },
-  { id: 4, name: 'Dark Alleyways', duration: 8 * 60, difficulty: 1.9, desc: 'Faster foes' },
-  { id: 5, name: 'Infected Park', duration: 15 * 60, difficulty: 2.2, desc: 'Tanks appear' },
-  { id: 6, name: 'Central Plaza', duration: 15 * 60, difficulty: 2.6, desc: 'Hardcore' },
-  { id: 7, name: 'The Horde', duration: 15 * 60, difficulty: 3.0, desc: 'Survive the swarm' },
+  { id: 1,  name: 'Wild Streets',        duration: 15*60, difficulty: 1.0, type: 'open',     desc: 'The city is in chaos...' },
+  { id: 2,  name: 'City Park',           duration: 15*60, difficulty: 1.15, type: 'open',    desc: 'Mutant plants feeding ground' },
+  { id: 3,  name: 'Basement Parking',    duration: 8*60,  difficulty: 1.3, type: 'square',   desc: 'No car has exited since the apocalypse' },
+  { id: 4,  name: 'Financial Center',    duration: 15*60, difficulty: 1.45, type: 'vertical', desc: 'Everyone is fair game' },
+  { id: 5,  name: 'City Bridge',         duration: 15*60, difficulty: 1.6, type: 'vertical',  desc: 'The army failed to hold the line' },
+  { id: 6,  name: 'Suburbia',            duration: 15*60, difficulty: 1.75, type: 'open',     desc: 'Even the wildlife was not spared' },
+  { id: 7,  name: 'Abandoned Farm',      duration: 15*60, difficulty: 1.9, type: 'vertical',  desc: 'Sparsely populated, now deserted' },
+  { id: 8,  name: 'Farmland',            duration: 15*60, difficulty: 2.05, type: 'open',     desc: 'Haven for mutant plants' },
+  { id: 9,  name: 'Ranch',               duration: 8*60,  difficulty: 2.2, type: 'square',    desc: 'Livestock turned vicious' },
+  { id: 10, name: 'Country Road',        duration: 15*60, difficulty: 2.35, type: 'vertical', desc: 'Overgrown path of danger' },
+  { id: 11, name: 'Armory Warning',      duration: 15*60, difficulty: 2.5, type: 'open',      desc: 'Robot guards gone haywire' },
+  { id: 12, name: 'Armory Front',        duration: 15*60, difficulty: 2.65, type: 'vertical', desc: 'Heavy security front yard' },
+  { id: 13, name: 'Armory Interior',     duration: 8*60,  difficulty: 2.8, type: 'square',    desc: 'High security base' },
+  { id: 14, name: 'Laboratory',          duration: 15*60, difficulty: 2.95, type: 'open',     desc: 'Where the experiments began' },
+  { id: 15, name: 'Control Center',      duration: 15*60, difficulty: 3.1, type: 'open',      desc: 'The heart of the infection' },
 ];
 let currentStage = STAGES[0];
 
@@ -43,7 +53,7 @@ const player = {
   angle: 0, invincible: 0, magnet: 140
 };
 
-// ACTIVE SKILLS (expanded)
+// ACTIVE SKILLS
 const ACTIVES = {
   knife: {
     name: 'Kunai', icon: '🔪', maxLevel: 5,
@@ -103,7 +113,6 @@ const ACTIVES = {
     evoRequires: 'energy_cube',
     base: { damage: 40, cooldown: 1.6, count: 1 }
   },
-  // NEW
   brick: {
     name: 'Brick', icon: '🧱', maxLevel: 5,
     evoName: '1-ton Iron', evoIcon: '🏋️',
@@ -121,6 +130,19 @@ const ACTIVES = {
     evoName: 'Caltrops', evoIcon: '🐛',
     evoRequires: 'he_fuel',
     base: { damage: 16, cooldown: 1.4, count: 1, projectileSpeed: 300 }
+  },
+  // DRONES
+  droneA: {
+    name: 'Type-A Drone', icon: '🚀', maxLevel: 5,
+    evoName: 'Destroyer', evoIcon: '🛸',
+    isDrone: true,
+    base: { damage: 18, cooldown: 0.9, count: 1 }
+  },
+  droneB: {
+    name: 'Type-B Drone', icon: '🚁', maxLevel: 5,
+    evoName: 'Destroyer', evoIcon: '🛸',
+    isDrone: true,
+    base: { damage: 16, cooldown: 1.0, count: 1 }
   }
 };
 
@@ -139,6 +161,7 @@ const PASSIVES = {
 
 let ownedActives = {};
 let ownedPassives = {};
+let drones = []; // active drone entities
 
 let enemies = [];
 let projectiles = [];
@@ -147,7 +170,7 @@ let particles = [];
 let orbiters = [];
 let zones = [];
 let magneticOrbiters = [];
-let trails = []; // for better graphics
+let trails = [];
 
 const camera = { x: 0, y: 0 };
 
@@ -177,10 +200,9 @@ function getActiveStats(id) {
   if (ownedPassives.range && s.projectileSpeed) s.projectileSpeed *= 1.2;
   if (ownedPassives.energy_cube) s.cooldown *= 0.85;
   if (w.evolved) {
-    s.damage *= 1.5;
-    s.cooldown *= 0.75;
-    s.count = (s.count || 1) + 1;
-    s.pierce = (s.pierce || 1) + 2;
+    s.damage *= 1.6;
+    s.cooldown *= 0.7;
+    s.count = (s.count || 1) + 2;
   }
   return s;
 }
@@ -191,7 +213,17 @@ function addActive(id) {
   } else {
     ownedActives[id] = { level: 1, evolved: false, timer: 0 };
   }
+  // Special: check for Destroyer when both drones maxed
+  checkDestroyer();
   updateWeaponSlots();
+}
+
+function checkDestroyer() {
+  const a = ownedActives['droneA'];
+  const b = ownedActives['droneB'];
+  if (a && b && a.level >= 5 && b.level >= 5 && !a.evolved && !b.evolved) {
+    // offer Destroyer on next level up via getAvailableUpgrades
+  }
 }
 
 function addPassive(id) {
@@ -209,6 +241,31 @@ function tryEvolve(id) {
   const def = ACTIVES[id];
   const w = ownedActives[id];
   if (!w || w.level < 5 || w.evolved) return false;
+
+  // Special Destroyer case
+  if (id === 'droneA' || id === 'droneB') {
+    const other = id === 'droneA' ? 'droneB' : 'droneA';
+    const otherW = ownedActives[other];
+    if (!otherW || otherW.level < 5) return false;
+    // Evolve both into Destroyer
+    w.evolved = true;
+    otherW.evolved = true;
+    // Spawn strong Destroyer drones
+    drones = [];
+    for (let i = 0; i < 3; i++) {
+      drones.push({
+        angle: (Math.PI * 2 / 3) * i,
+        radius: 90 + i * 15,
+        damage: 45,
+        size: 16,
+        isDestroyer: true,
+        fireTimer: 0
+      });
+    }
+    updateWeaponSlots();
+    return true;
+  }
+
   if (def.evoRequires && !ownedPassives[def.evoRequires]) return false;
   w.evolved = true;
   if (id === 'guardian') rebuildOrbiters(true);
@@ -248,16 +305,32 @@ function getAvailableUpgrades() {
       list.push({ id: 'lvl_' + id, title: `${def.name} Lv.${w.level + 1}`, desc: 'Power up Active', icon: def.icon, type: 'level', apply: () => addActive(id) });
     }
   }
+  // Normal EVOs
   for (const id of Object.keys(ownedActives)) {
     const w = ownedActives[id];
     const def = ACTIVES[id];
     if (w.level >= 5 && !w.evolved) {
+      if (def.isDrone) continue; // handled specially
       const hasReq = !def.evoRequires || ownedPassives[def.evoRequires];
       if (hasReq) {
         list.push({ id: 'evo_' + id, title: def.evoName, desc: `EVOLVE ${def.name}!`, icon: def.evoIcon, type: 'evo', apply: () => tryEvolve(id) });
       }
     }
   }
+  // Destroyer special
+  const a = ownedActives['droneA'];
+  const b = ownedActives['droneB'];
+  if (a && b && a.level >= 5 && b.level >= 5 && !a.evolved) {
+    list.push({
+      id: 'evo_destroyer',
+      title: 'Destroyer',
+      desc: 'Combine Type-A + Type-B Drones!',
+      icon: '🛸',
+      type: 'evo',
+      apply: () => tryEvolve('droneA')
+    });
+  }
+
   for (const id of Object.keys(PASSIVES)) {
     if (!ownedPassives[id]) {
       list.push({ id: 'pas_' + id, title: PASSIVES[id].name, desc: PASSIVES[id].desc, icon: PASSIVES[id].icon, type: 'passive', apply: () => addPassive(id) });
@@ -309,6 +382,26 @@ function fireActive(id) {
   if (!stats) return;
   const w = ownedActives[id];
   const evolved = w.evolved;
+
+  // Drones fire continuously via their own update, but we can boost on timer
+  if (id === 'droneA' || id === 'droneB') {
+    // Ensure drones exist
+    if (drones.length === 0 || (evolved && !drones[0].isDestroyer)) {
+      const count = evolved ? 3 : 1 + Math.floor(stats.count / 2);
+      drones = [];
+      for (let i = 0; i < count; i++) {
+        drones.push({
+          angle: (Math.PI * 2 / count) * i,
+          radius: 80 + i * 20,
+          damage: stats.damage,
+          size: evolved ? 16 : 11,
+          isDestroyer: evolved,
+          fireTimer: 0
+        });
+      }
+    }
+    return;
+  }
 
   if (id === 'knife') {
     const nearest = findNearestEnemy(player.x, player.y, 140);
@@ -459,7 +552,6 @@ function fireActive(id) {
     }
   }
 
-  // NEW: BRICK → 1-ton Iron
   if (id === 'brick') {
     const nearest = findNearestEnemy(player.x, player.y, 650);
     if (!nearest) return;
@@ -478,7 +570,6 @@ function fireActive(id) {
     }
   }
 
-  // NEW: DRILL SHOT → Whistling Arrow
   if (id === 'drill') {
     const nearest = findNearestEnemy(player.x, player.y, 900);
     if (!nearest) return;
@@ -495,18 +586,15 @@ function fireActive(id) {
     }
   }
 
-  // NEW: DURIAN → Caltrops
   if (id === 'durian') {
     if (evolved) {
-      // Caltrops: drop multiple spiked hazards
       for (let i = 0; i < 5 + stats.count; i++) {
         const a = Math.random() * Math.PI * 2;
         const d = 40 + Math.random() * 120;
         zones.push({
-          x: player.x + Math.cos(a) * d,
-          y: player.y + Math.sin(a) * d,
-          radius: 28, damage: stats.damage * 0.7,
-          life: 6, maxLife: 6, color: '#27ae60', follow: false, isCaltrop: true
+          x: player.x + Math.cos(a) * d, y: player.y + Math.sin(a) * d,
+          radius: 28, damage: stats.damage * 0.7, life: 6, maxLife: 6,
+          color: '#27ae60', follow: false, isCaltrop: true
         });
       }
     } else {
@@ -590,6 +678,30 @@ function update(dt) {
     }
   }
 
+  // Update drones
+  for (const d of drones) {
+    d.angle += dt * (d.isDestroyer ? 2.2 : 1.8);
+    d.x = player.x + Math.cos(d.angle) * d.radius;
+    d.y = player.y + Math.sin(d.angle) * d.radius;
+    d.fireTimer -= dt;
+    if (d.fireTimer <= 0) {
+      const target = findNearestEnemy(d.x, d.y, 400);
+      if (target) {
+        const a = angleTo(d, target);
+        projectiles.push({
+          x: d.x, y: d.y,
+          vx: Math.cos(a) * 480, vy: Math.sin(a) * 480,
+          radius: d.isDestroyer ? 7 : 5,
+          damage: d.damage,
+          life: 1.0, maxLife: 1.0,
+          type: 'drone', pierce: d.isDestroyer ? 3 : 1,
+          color: d.isDestroyer ? '#e74c3c' : '#3498db'
+        });
+      }
+      d.fireTimer = d.isDestroyer ? 0.25 : 0.45;
+    }
+  }
+
   for (const o of orbiters) {
     o.angle += dt * (o.permanent ? 3.8 : 3.2);
     o.x = player.x + Math.cos(o.angle) * o.radius;
@@ -635,12 +747,12 @@ function update(dt) {
   }
 
   spawnTimer -= dt;
-  const rate = Math.max(0.2, 1.1 - gameTime * 0.0065) / currentStage.difficulty;
+  const rate = Math.max(0.18, 1.05 - gameTime * 0.006) / currentStage.difficulty;
   if (spawnTimer <= 0) {
     spawnEnemy();
-    if (gameTime > 35 && Math.random() < 0.4) spawnEnemy();
-    if (gameTime > 75 && Math.random() < 0.38) spawnEnemy();
-    if (gameTime > 120 && Math.random() < 0.35) spawnEnemy();
+    if (gameTime > 30 && Math.random() < 0.4) spawnEnemy();
+    if (gameTime > 70 && Math.random() < 0.4) spawnEnemy();
+    if (gameTime > 110 && Math.random() < 0.35) spawnEnemy();
     spawnTimer = rate;
   }
 
@@ -665,11 +777,7 @@ function update(dt) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.life -= dt;
-
-    // trail for better graphics
-    if (Math.random() < 0.4) {
-      trails.push({ x: p.x, y: p.y, life: 0.2, maxLife: 0.2, color: p.color, size: p.radius * 0.6 });
-    }
+    if (Math.random() < 0.35) trails.push({ x: p.x, y: p.y, life: 0.18, maxLife: 0.18, color: p.color, size: p.radius * 0.55 });
 
     if (p.type === 'boomerang' && p.life < p.maxLife * 0.4 && !p.returned) {
       p.returned = true;
@@ -798,9 +906,7 @@ function updateWeaponSlots() {
   }
 }
 
-// ========== IMPROVED RENDER ========== 
 function render() {
-  // Background gradient
   const grd = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 0, canvas.width/2, canvas.height/2, Math.max(canvas.width, canvas.height));
   grd.addColorStop(0, '#1a1a2e');
   grd.addColorStop(1, '#0f0f1a');
@@ -810,7 +916,6 @@ function render() {
   ctx.save();
   ctx.translate(-camera.x, -camera.y);
 
-  // Better grid
   const gs = 90;
   const sx = Math.floor(camera.x / gs) * gs;
   const sy = Math.floor(camera.y / gs) * gs;
@@ -823,7 +928,6 @@ function render() {
     ctx.beginPath(); ctx.moveTo(camera.x, y); ctx.lineTo(camera.x + canvas.width, y); ctx.stroke();
   }
 
-  // Zones with glow
   for (const z of zones) {
     ctx.beginPath();
     ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
@@ -833,7 +937,6 @@ function render() {
     ctx.lineWidth = 2.5;
     ctx.stroke();
     if (z.isCaltrop) {
-      // spikes
       for (let i = 0; i < 6; i++) {
         const a = (Math.PI * 2 / 6) * i;
         ctx.beginPath();
@@ -846,9 +949,8 @@ function render() {
     }
   }
 
-  // Trails
   for (const t of trails) {
-    ctx.globalAlpha = t.life / t.maxLife * 0.6;
+    ctx.globalAlpha = t.life / t.maxLife * 0.55;
     ctx.beginPath();
     ctx.arc(t.x, t.y, t.size, 0, Math.PI * 2);
     ctx.fillStyle = t.color;
@@ -856,7 +958,6 @@ function render() {
   }
   ctx.globalAlpha = 1;
 
-  // XP orbs with stronger glow
   for (const orb of xpOrbs) {
     ctx.beginPath();
     ctx.arc(orb.x, orb.y, orb.radius, 0, Math.PI * 2);
@@ -867,40 +968,27 @@ function render() {
     ctx.shadowBlur = 0;
   }
 
-  // Enemies - more distinct shapes
   for (const e of enemies) {
     ctx.save();
     ctx.translate(e.x, e.y);
     if (e.type === 'tank') {
-      // square-ish tank
       ctx.fillStyle = e.hitFlash > 0 ? '#fff' : e.color;
       ctx.fillRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
-      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
     } else if (e.type === 'fast') {
-      // diamond
       ctx.fillStyle = e.hitFlash > 0 ? '#fff' : e.color;
       ctx.beginPath();
-      ctx.moveTo(0, -e.radius);
-      ctx.lineTo(e.radius, 0);
-      ctx.lineTo(0, e.radius);
-      ctx.lineTo(-e.radius, 0);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(0, -e.radius); ctx.lineTo(e.radius, 0); ctx.lineTo(0, e.radius); ctx.lineTo(-e.radius, 0);
+      ctx.closePath(); ctx.fill();
     } else {
-      // normal circle with eyes
       ctx.beginPath();
       ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
       ctx.fillStyle = e.hitFlash > 0 ? '#fff' : e.color;
       ctx.fill();
-      // simple face
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath(); ctx.arc(-4, -3, 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(4, -3, 2.5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
-
     if (e.maxHealth > 55) {
       const bw = e.radius * 2.2;
       ctx.fillStyle = '#222';
@@ -910,7 +998,6 @@ function render() {
     }
   }
 
-  // Projectiles with better shapes
   for (const p of projectiles) {
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -924,8 +1011,7 @@ function render() {
       ctx.moveTo(p.radius * 1.4, 0);
       ctx.lineTo(-p.radius, -p.radius * 0.7);
       ctx.lineTo(-p.radius, p.radius * 0.7);
-      ctx.closePath();
-      ctx.fill();
+      ctx.closePath(); ctx.fill();
     } else {
       ctx.beginPath();
       ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
@@ -938,7 +1024,22 @@ function render() {
     ctx.restore();
   }
 
-  // Orbiters
+  // Drones
+  for (const d of drones) {
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+    ctx.fillStyle = d.isDestroyer ? '#e74c3c' : '#3498db';
+    ctx.shadowColor = d.isDestroyer ? '#e74c3c' : '#3498db';
+    ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    // small indicator
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   for (const o of orbiters) {
     ctx.beginPath();
     ctx.arc(o.x, o.y, o.size, 0, Math.PI * 2);
@@ -949,7 +1050,6 @@ function render() {
     ctx.shadowBlur = 0;
   }
 
-  // Magnetic Rebounders
   for (const o of magneticOrbiters) {
     ctx.beginPath();
     ctx.arc(o.x, o.y, o.size, 0, Math.PI * 2);
@@ -960,7 +1060,6 @@ function render() {
     ctx.shadowBlur = 0;
   }
 
-  // Particles
   for (const p of particles) {
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.beginPath();
@@ -970,11 +1069,10 @@ function render() {
   }
   ctx.globalAlpha = 1;
 
-  // Player - nicer look
+  // Player
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
-  // body
   ctx.beginPath();
   ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
   ctx.fillStyle = player.invincible > 0 ? 'rgba(255,255,255,0.75)' : '#3498db';
@@ -982,12 +1080,10 @@ function render() {
   ctx.shadowBlur = 10;
   ctx.fill();
   ctx.shadowBlur = 0;
-  // visor / direction
   ctx.fillStyle = '#1a5276';
   ctx.beginPath();
   ctx.ellipse(4, 0, 8, 6, 0, 0, Math.PI * 2);
   ctx.fill();
-  // arrow
   ctx.beginPath();
   ctx.moveTo(player.radius - 2, 0);
   ctx.lineTo(player.radius + 11, -7);
@@ -1000,7 +1096,6 @@ function render() {
   ctx.restore();
 }
 
-// Game Flow (same as before)
 function startStage(stage) {
   currentStage = stage;
   player.x = 0; player.y = 0;
@@ -1009,6 +1104,7 @@ function startStage(stage) {
   player.speed = 270; player.invincible = 0; player.magnet = 140;
   ownedActives = { knife: { level: 1, evolved: false, timer: 0 } };
   ownedPassives = {};
+  drones = [];
   orbiters = []; magneticOrbiters = []; zones = []; trails = [];
   enemies = []; projectiles = []; xpOrbs = []; particles = [];
   kills = 0; gameTime = 0; spawnTimer = 1.1;
@@ -1066,7 +1162,9 @@ function buildStageList() {
     const card = document.createElement('div');
     card.className = 'stage-card';
     const mins = Math.floor(stage.duration / 60);
-    card.innerHTML = `<div class="name">${stage.id}. ${stage.name}</div><div class="info"><span class="time">${mins} min</span> • ${stage.desc}</div>`;
+    const typeLabel = stage.type === 'square' ? 'Square' : (stage.type === 'vertical' ? 'Vertical' : 'Open');
+    card.innerHTML = `<div class="name">${stage.id}. ${stage.name}</div>
+      <div class="info"><span class="time">${mins} min</span> • ${typeLabel} • ${stage.desc}</div>`;
     card.onclick = () => startStage(stage);
     list.appendChild(card);
   });
