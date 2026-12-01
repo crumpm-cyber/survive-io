@@ -11,11 +11,12 @@
     <canvas id="gameCanvas"></canvas>
 
     <!-- HUD -->
-    <div id="hud">
+    <div id="hud" class="hidden">
       <div id="top-bar">
         <div id="timer">00:00</div>
+        <div id="stage-name">Stage 1</div>
         <div id="level">Lv. 1</div>
-        <div id="kills">Kills: 0</div>
+        <div id="kills">0</div>
       </div>
 
       <div id="bars">
@@ -24,6 +25,7 @@
           <div class="bar">
             <div id="hp-bar" class="bar-fill hp"></div>
           </div>
+          <div id="hp-text">100/100</div>
         </div>
         <div class="bar-container">
           <div class="bar-label">XP</div>
@@ -32,15 +34,83 @@
           </div>
         </div>
       </div>
+
+      <div id="weapon-slots"></div>
     </div>
 
-    <!-- Start Screen -->
-    <div id="start-screen" class="overlay">
-      <div class="panel">
+    <!-- Main Menu -->
+    <div id="main-menu" class="overlay">
+      <div class="panel main-panel">
         <h1>SURVIVE.IO</h1>
-        <p>Survive the endless hordes!</p>
-        <button id="start-btn">PLAY</button>
-        <p class="controls-hint">WASD / Arrow Keys to move</p>
+        <p class="subtitle">Survive the endless hordes</p>
+        
+        <div class="menu-buttons">
+          <button id="btn-play" class="menu-btn primary">PLAY</button>
+          <button id="btn-stages" class="menu-btn">STAGES</button>
+          <button id="btn-how" class="menu-btn">HOW TO PLAY</button>
+        </div>
+
+        <p class="version">v0.2 • Inspired by Survivor.io</p>
+      </div>
+    </div>
+
+    <!-- Stage Select -->
+    <div id="stage-select" class="overlay hidden">
+      <div class="panel stage-panel">
+        <h2>SELECT STAGE</h2>
+        <div id="stage-list"></div>
+        <button id="btn-back-stages" class="menu-btn secondary">BACK</button>
+      </div>
+    </div>
+
+    <!-- How to Play -->
+    <div id="how-to-play" class="overlay hidden">
+      <div class="panel">
+        <h2>HOW TO PLAY</h2>
+        <div class="howto-content">
+          <p><strong>WASD / Arrows</strong> — Move</p>
+          <p><strong>Weapons auto-fire</strong> at nearest enemies</p>
+          <p><strong>Collect green XP orbs</strong> to level up</p>
+          <p><strong>Choose upgrades</strong> every level</p>
+          <p><strong>ESC</strong> — Pause</p>
+          <p>Survive until the timer runs out to clear the stage!</p>
+        </div>
+        <button id="btn-back-how" class="menu-btn secondary">BACK</button>
+      </div>
+    </div>
+
+    <!-- Pause Menu -->
+    <div id="pause-menu" class="overlay hidden">
+      <div class="panel">
+        <h2>PAUSED</h2>
+        <div class="menu-buttons">
+          <button id="btn-resume" class="menu-btn primary">RESUME</button>
+          <button id="btn-restart" class="menu-btn">RESTART</button>
+          <button id="btn-quit" class="menu-btn secondary">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Up Screen -->
+    <div id="levelup-screen" class="overlay hidden">
+      <div class="panel levelup-panel">
+        <h2>LEVEL UP!</h2>
+        <p>Choose an upgrade</p>
+        <div id="upgrade-options"></div>
+      </div>
+    </div>
+
+    <!-- Victory Screen -->
+    <div id="victory-screen" class="overlay hidden">
+      <div class="panel">
+        <h1 class="victory">STAGE CLEAR!</h1>
+        <p id="vic-time">Time: 00:00</p>
+        <p id="vic-kills">Kills: 0</p>
+        <p id="vic-level">Level: 1</p>
+        <div class="menu-buttons">
+          <button id="btn-next" class="menu-btn primary">NEXT STAGE</button>
+          <button id="btn-vic-menu" class="menu-btn secondary">MAIN MENU</button>
+        </div>
       </div>
     </div>
 
@@ -51,16 +121,10 @@
         <p id="final-time">Survived: 00:00</p>
         <p id="final-kills">Kills: 0</p>
         <p id="final-level">Level: 1</p>
-        <button id="restart-btn">TRY AGAIN</button>
-      </div>
-    </div>
-
-    <!-- Level Up Screen -->
-    <div id="levelup-screen" class="overlay hidden">
-      <div class="panel levelup-panel">
-        <h2>LEVEL UP!</h2>
-        <p>Choose an upgrade:</p>
-        <div id="upgrade-options"></div>
+        <div class="menu-buttons">
+          <button id="btn-retry" class="menu-btn primary">TRY AGAIN</button>
+          <button id="btn-go-menu" class="menu-btn secondary">MAIN MENU</button>
+        </div>
       </div>
     </div>
   </div>
