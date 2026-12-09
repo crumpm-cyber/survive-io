@@ -132,6 +132,14 @@ body {
   justify-content: center;
   font-size: 22px;
   position: relative;
+  overflow: hidden;
+}
+
+.weapon-slot img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  image-rendering: auto;
 }
 
 .weapon-slot .lvl {
@@ -141,6 +149,7 @@ body {
   font-size: 11px;
   font-weight: 700;
   color: #f1c40f;
+  text-shadow: 0 1px 2px black;
 }
 
 /* Overlays */
@@ -314,13 +323,16 @@ body {
   background: linear-gradient(135deg, #2c3e50, #34495e);
   border: 2px solid #5d6d7e;
   color: white;
-  padding: 14px 18px;
+  padding: 12px 16px;
   border-radius: 12px;
   font-size: 15px;
   text-align: left;
   cursor: pointer;
   transition: all 0.15s;
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .upgrade-btn:hover {
@@ -339,10 +351,40 @@ body {
   border-color: #f1c40f;
 }
 
+.upgrade-btn .icon-wrap {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.35);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.upgrade-btn .icon-wrap img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.upgrade-btn .icon-wrap .emoji-fallback {
+  font-size: 26px;
+}
+
+.upgrade-btn .text-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
 .upgrade-btn .title {
   font-weight: 700;
-  font-size: 17px;
-  margin-bottom: 3px;
+  font-size: 16px;
+  margin-bottom: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .upgrade-btn .desc {
@@ -357,6 +399,5 @@ body {
   color: #222;
   padding: 1px 6px;
   border-radius: 4px;
-  margin-left: 6px;
   font-weight: 700;
 }
